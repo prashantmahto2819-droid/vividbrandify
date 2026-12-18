@@ -185,16 +185,17 @@ function vbStart() {
     return "/#" + (s.target || "contact");
   }
   /* ---------- VB Bazaar: the 3D market street behind the hero; each slide has a shop the camera walks to ---------- */
-  const SHOP_COLOR = { whatsapp: "#22A45D", voice: "#7A4BD3", video: "#E8402A", apps: "#FFB627", website: "#2E7BE6", crm: "#0E9F9A", software: "#EC5C9B" };
+  const SHOP_COLOR = { whatsapp: "#2E9E62", voice: "#6F4BC2", video: "#D9483A", ads: "#E58A2E", apps: "#F2B33D", software: "#D9578F", chatbot: "#3A8FD6", website: "#3C6FD8", crm: "#1E9C93" };
+  // which shop of the street a piece of text is about (slides and services both use it)
+  const SHOP_RULES = [["software", /software|panel|bulk/i], ["chatbot", /chat ?bot|automation|auto-?repl/i], ["whatsapp", /whatsapp/i], ["voice", /voice|ivr|call/i], ["video", /video|reel/i], ["crm", /crm|lead|pipeline|workspace/i], ["website", /website|landing|web design/i], ["apps", /web apps?|dashboard|\bapps?\b/i], ["ads", /seo|\bads?\b|digital marketing|google|social/i]];
+  const shopOfText = (...texts) => { for (const t of texts) for (const [k, re] of SHOP_RULES) if (re.test(t || "")) return k; return ""; };
   function shopOf(s) {
     const v = String(s.visual || "");
     if (v === "apps" || /^app:/.test(v)) return "apps";
     const by = { software: "software", chat: "whatsapp", voice: "voice", video: "video", crm: "crm", website: "website" };
     if (by[v]) return by[v];
     // image slides and anything new: read the label first, then the title, then the picture's file name
-    const RULES = [["software", /software|panel|bulk/i], ["whatsapp", /whatsapp/i], ["voice", /voice|ivr|call/i], ["video", /video|reel/i], ["crm", /crm|lead|pipeline/i], ["website", /website|web|landing/i], ["apps", /\bapps?\b/i]];
-    for (const text of [s.eyebrow, s.title, s.image]) for (const [k, re] of RULES) if (re.test(text || "")) return k;
-    return "overview";
+    return shopOfText(s.eyebrow, s.title, s.image) || "overview";
   }
   let bazaar = null;
   let bazaarAsked = false;
@@ -226,13 +227,13 @@ function vbStart() {
     $("slides").innerHTML = slides.length ? slides.map((s, i) => {
       const href = slideHref(s), ext = /^https?:/.test(href);
       const appM = /^\/apps\/([\w-]+)$/.exec(href), appA = appM ? ' data-app="' + esc(appM[1]) + '"' : href === "/bizcrt" ? ' data-biz="1"' : "";
-      return '<div class="slide' + (i === 0 ? " on" : "") + '" id="slide' + i + '" role="tabpanel" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + slides.length + '"' + (i === 0 ? "" : ' aria-hidden="true"') + '>' +
+      return '<div class="slide' + (i === 0 ? " on" : "") + '" style="--shop:' + (SHOP_COLOR[shopOf(s)] || "#F5A524") + '" id="slide' + i + '" role="tabpanel" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + slides.length + '"' + (i === 0 ? "" : ' aria-hidden="true"') + '>' +
         '<div class="slide-copy">' + (s.eyebrow ? '<div class="eyebrow">' + esc(s.eyebrow) + '</div>' : '') + (i === 0 ? '<h1>' : '<h2 class="h1">') + esc(s.title) + (i === 0 ? '</h1>' : '</h2>') + '<p>' + esc(s.text) + '</p>' +
         '<div class="slide-ctas">' + (s.cta ? '<a class="btn btn-accent" href="' + esc(href) + '"' + appA + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(s.cta) + '</a>' : '') +
         (s.cta2 ? '<a class="btn btn-ghost" href="' + esc(safeUrl(s.link2 || "/#services")) + '">' + esc(s.cta2) + '</a>' : '') + '</div></div>' +
         '</div>';
     }).join("") : '<div class="slide on"><div class="slide-copy"><h1>' + esc(st.tagline) + '</h1></div></div>';
-    $("dots").innerHTML = slides.map((s, i) => '<button class="dot' + (i === 0 ? " on" : "") + '" style="--c:' + (SHOP_COLOR[shopOf(s)] || "#FFB627") + ';--oc:' + (/^(apps|overview)$/.test(shopOf(s)) ? "#2A1218" : "#FFFFFF") + '" role="tab" aria-selected="' + (i === 0) + '" aria-controls="slide' + i + '" data-i="' + i + '"><span class="bar"><i></i></span><span class="lbl">' + esc(s.eyebrow || ("Slide " + (i + 1))) + '</span></button>').join("");
+    $("dots").innerHTML = slides.map((s, i) => '<button class="dot' + (i === 0 ? " on" : "") + '" style="--c:' + (SHOP_COLOR[shopOf(s)] || "#F5A524") + '" role="tab" aria-selected="' + (i === 0) + '" aria-controls="slide' + i + '" data-i="' + i + '"><span class="bar"><i></i></span><span class="lbl">' + esc(s.eyebrow || ("Slide " + (i + 1))) + '</span></button>').join("");
     $("dots").style.setProperty("--n", slides.length);
     $("heroCount").textContent = slides.length > 1 ? "1 of " + slides.length : "";
     $("heroFoot").hidden = slides.length < 2;
@@ -266,23 +267,24 @@ function vbStart() {
       (w.link ? '<a class="wc-link" href="' + esc(safeUrl(w.link)) + '" target="_blank" rel="noopener">See the work</a>' : '') + '</div></article>').join("");
     // services sit in three lanes of the bazaar: reach people, reply fast, win and run
     const LANES = [
-      { id: "reach", c: "#E8402A", name: "Reach people", hi: "लोगों तक पहुँचें", text: "Put your offer in front of the right customers: on WhatsApp, on a phone call, in Reels and on Google." },
-      { id: "reply", c: "#22A45D", name: "Reply fast", hi: "तुरंत जवाब दें", text: "Answer every message and missed call quickly, with a shared inbox and chat assistants that keep working at night." },
-      { id: "run", c: "#2E7BE6", name: "Win and run", hi: "ग्राहक बनाएँ, काम चलाएँ", text: "Turn enquiries into customers and keep the business running: a CRM, a website you can edit, and apps for daily work." },
+      { id: "reach", c: "#E2412C", name: "Reach people", hi: "लोगों तक पहुँचें", text: "Put your offer in front of the right customers: on WhatsApp, on a phone call, in Reels and on Google." },
+      { id: "reply", c: "#2E9E62", name: "Reply fast", hi: "तुरंत जवाब दें", text: "Answer every message and missed call quickly, with a campaign panel and chat assistants that keep working at night." },
+      { id: "run", c: "#3C6FD8", name: "Win and run", hi: "ग्राहक बनाएँ, काम चलाएँ", text: "Turn enquiries into customers and keep the business running: a CRM, a website you can edit, and apps for daily work." },
     ];
-    const laneOf = v => { const t = (v.name || "") + " " + (v.tag || ""); return /software|panel|chatbot|automation|inbox|auto-?repl/i.test(t) ? "reply" : /crm|website|web apps?|dashboard|workspace|\bapps?\b/i.test(t) ? "run" : "reach"; };
+    const LANE_OF = { whatsapp: "reach", voice: "reach", video: "reach", ads: "reach", software: "reply", chatbot: "reply", crm: "run", website: "run", apps: "run" };
+    const kindOf = v => shopOfText(v.name, v.tag, v.summary) || "ads";
+    const laneOf = v => LANE_OF[kindOf(v)];
+    const shot = (v, wide) => '<span class="shopshot"><img src="/assets/brand/shops/' + kindOf(v) + (wide ? "-wide" : "") + '.webp" alt="" loading="lazy" decoding="async" width="' + (wide ? 1120 : 750) + '" height="' + (wide ? 630 : 600) + '">' + (wide ? '<span class="live-tag">' + esc(v.tag || v.name) + '</span>' : '') + '</span>';
     const stall = v => {
       const pts = lines(v.points).map(p => '<li>' + TICK + '<span>' + esc(p) + '</span></li>').join("");
       const ask = '<a class="svc-ask" href="/#contact" data-service="' + esc(v.name) + '">' + esc(v.cta || "Ask about this") + '</a>';
-      const body = '<h3>' + esc(v.name) + '</h3><div class="tag">' + esc(v.tag || "") + '</div><p>' + esc(v.summary) + '</p><ul>' + pts + '</ul>' + ask;
-      return v.featured
-        ? '<article class="svc stall featured"><span class="awning" aria-hidden="true"></span><div class="svc-body">' + body + '</div><div class="svc-live">' + visual(/crm|pipeline|workspace/i.test(v.name) ? "crm" : /website|web site/i.test(v.name) ? "website" : visKind(v.icon), v) + '</div></article>'
-        : '<article class="svc stall"><span class="awning" aria-hidden="true"></span>' + art(v.icon) + '<div class="svc-body">' + body + '</div></article>';
+      const body = '<h3>' + esc(v.name) + '</h3>' + (v.featured ? '' : '<div class="tag">' + esc(v.tag || "") + '</div>') + '<p>' + esc(v.summary) + '</p><ul>' + pts + '</ul>' + ask;
+      return '<article class="svc stall' + (v.featured ? ' featured' : '') + '">' + shot(v, v.featured) + '<div class="svc-body">' + body + '</div></article>';
     };
-    $("svcGrid").innerHTML = LANES.map(L => {
+    $("svcGrid").innerHTML = LANES.map((L, n) => {
       const items = S.services.filter(v => laneOf(v) === L.id);
       if (!items.length) return "";
-      return '<section class="lane" style="--lane:' + L.c + '" aria-label="' + esc(L.name) + '"><header class="lane-head"><div class="lane-sign"><b>' + esc(L.name) + '</b><span lang="hi">' + esc(L.hi) + '</span></div><p>' + esc(L.text) + '</p></header>' +
+      return '<section class="lane" style="--lane:' + L.c + '" aria-label="' + esc(L.name) + '"><header class="lane-head"><span class="lane-no" aria-hidden="true">' + (n + 1) + '</span><div class="lane-name"><b>' + esc(L.name) + '</b><span lang="hi">' + esc(L.hi) + '</span></div><p>' + esc(L.text) + '</p></header>' +
         '<div class="lane-row" data-n="' + items.filter(v => !v.featured).length + '">' + items.map(stall).join("") + '</div></section>';
     }).join("");
 
