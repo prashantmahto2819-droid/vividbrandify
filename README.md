@@ -20,6 +20,18 @@ Marketing website with an admin panel, festival offer pages, blog, leads CRM and
 
 From then on, every change pushed to `main` goes live automatically within about a minute.
 
+## Home page hero: VB Bazaar
+
+The home hero is a 3D market street drawn in the browser by `assets/bazaar.js` (three.js r170, vendored in `assets/vendor/` with the
+`RoundedBoxGeometry` and `RoomEnvironment` add-ons, MIT licence alongside): soft shadows, image-based light, a day and a night look.
+Nine shops, one per service: WhatsApp, Voice Calls, AI Video, Ads & SEO, Our Apps, Campaign Panel, AI Chatbot, Websites, CRM.
+The hero slides you edit in the admin pick the shop the camera walks to (by the slide's visual, else words in its label / title / image name).
+Clicking a shop opens its slide. While the scene loads, or without WebGL, the hero shows `assets/brand/bazaar-day.jpg` / `bazaar-night.jpg`.
+
+Services are grouped into the customer's path: 1 Reach people, 2 Reply fast, 3 Win and run (by the service name). Each service card shows its
+shop from the street: `assets/brand/shops/<shop>.webp` (cards) and `<shop>-wide.webp` (the featured card). These pictures are rendered
+from the same scene; after changing a shop in `bazaar.js`, render them again (call `look(x, y, z, height)` on the scene and screenshot it).
+
 ## What's in the repository
 
 | Path | What it is |
