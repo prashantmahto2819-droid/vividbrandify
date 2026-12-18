@@ -184,6 +184,43 @@ function vbStart() {
     if (s.target === "whatsapp") return waLink(S.widget.prefill || "Hi, I'd like to know more about your services.") || "/#contact";
     return "/#" + (s.target || "contact");
   }
+  /* ---------- VB Bazaar: the 3D market street behind the hero; each slide has a shop the camera walks to ---------- */
+  const SHOP_COLOR = { whatsapp: "#22A45D", voice: "#7A4BD3", video: "#E8402A", apps: "#FFB627", website: "#2E7BE6", crm: "#0E9F9A", software: "#EC5C9B" };
+  function shopOf(s) {
+    const v = String(s.visual || "");
+    if (v === "apps" || /^app:/.test(v)) return "apps";
+    const by = { software: "software", chat: "whatsapp", voice: "voice", video: "video", crm: "crm", website: "website" };
+    if (by[v]) return by[v];
+    // image slides and anything new: read the label first, then the title, then the picture's file name
+    const RULES = [["software", /software|panel|bulk/i], ["whatsapp", /whatsapp/i], ["voice", /voice|ivr|call/i], ["video", /video|reel/i], ["crm", /crm|lead|pipeline/i], ["website", /website|web|landing/i], ["apps", /\bapps?\b/i]];
+    for (const text of [s.eyebrow, s.title, s.image]) for (const [k, re] of RULES) if (re.test(text || "")) return k;
+    return "overview";
+  }
+  let bazaar = null;
+  let bazaarAsked = false;
+  function startBazaar() {
+    const cv = $("bazaar"), stage = $("bzStage");
+    if (bazaarAsked || !cv || !window.WebGLRenderingContext) return;
+    bazaarAsked = true;
+    const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+    const isDark = () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && darkMq.matches);
+    const wide = window.matchMedia("(min-width: 900px)");
+    import("/assets/bazaar.js").then(m => {
+      bazaar = m.createBazaar(cv, { reduce, dark: isDark(), mobile: !wide.matches || (navigator.hardwareConcurrency || 8) <= 4, onPick: kind => { const i = S.slides.findIndex(x => shopOf(x) === kind); if (i >= 0) go(i); } });
+      const pad = () => bazaar.setLeftPad(wide.matches ? 0.44 : 0);
+      pad(); wide.addEventListener ? wide.addEventListener("change", pad) : wide.addListener(pad);
+      darkMq.addEventListener && darkMq.addEventListener("change", () => bazaar.setDark(isDark()));
+      bazaar.focus("overview", true);
+      stage.classList.add("ready");
+      // the opening move: the whole street first, then the camera walks to the first slide's shop
+      setTimeout(() => S.slides[cur] && bazaar.focus(shopOf(S.slides[cur])), reduce ? 0 : 900);
+      let onScreen = true;
+      const sync = () => (onScreen && !document.hidden ? bazaar.resume() : bazaar.pause());
+      new IntersectionObserver(es => { onScreen = es[0].isIntersecting; sync(); }, { threshold: 0.05 }).observe(stage);
+      document.addEventListener("visibilitychange", sync);
+      sync();
+    }).catch(err => { console.warn("Bazaar scene off:", err); stage.classList.add("off"); });
+  }
   function renderHero() {
     const slides = S.slides;
     $("slides").innerHTML = slides.length ? slides.map((s, i) => {
@@ -193,9 +230,9 @@ function vbStart() {
         '<div class="slide-copy">' + (s.eyebrow ? '<div class="eyebrow">' + esc(s.eyebrow) + '</div>' : '') + (i === 0 ? '<h1>' : '<h2 class="h1">') + esc(s.title) + (i === 0 ? '</h1>' : '</h2>') + '<p>' + esc(s.text) + '</p>' +
         '<div class="slide-ctas">' + (s.cta ? '<a class="btn btn-accent" href="' + esc(href) + '"' + appA + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(s.cta) + '</a>' : '') +
         (s.cta2 ? '<a class="btn btn-ghost" href="' + esc(safeUrl(s.link2 || "/#services")) + '">' + esc(s.cta2) + '</a>' : '') + '</div></div>' +
-        '<div class="slide-visual" aria-hidden="true">' + visual(s.visual, s) + '</div></div>';
+        '</div>';
     }).join("") : '<div class="slide on"><div class="slide-copy"><h1>' + esc(st.tagline) + '</h1></div></div>';
-    $("dots").innerHTML = slides.map((s, i) => '<button class="dot' + (i === 0 ? " on" : "") + '" role="tab" aria-selected="' + (i === 0) + '" aria-controls="slide' + i + '" data-i="' + i + '"><span class="bar"><i></i></span><span class="lbl">' + esc(s.eyebrow || ("Slide " + (i + 1))) + '</span></button>').join("");
+    $("dots").innerHTML = slides.map((s, i) => '<button class="dot' + (i === 0 ? " on" : "") + '" style="--c:' + (SHOP_COLOR[shopOf(s)] || "#FFB627") + ';--oc:' + (/^(apps|overview)$/.test(shopOf(s)) ? "#2A1218" : "#FFFFFF") + '" role="tab" aria-selected="' + (i === 0) + '" aria-controls="slide' + i + '" data-i="' + i + '"><span class="bar"><i></i></span><span class="lbl">' + esc(s.eyebrow || ("Slide " + (i + 1))) + '</span></button>').join("");
     $("dots").style.setProperty("--n", slides.length);
     $("heroCount").textContent = slides.length > 1 ? "1 of " + slides.length : "";
     $("heroFoot").hidden = slides.length < 2;
@@ -207,6 +244,7 @@ function vbStart() {
     document.querySelectorAll(".slide").forEach((el, k) => { el.classList.toggle("on", k === cur); k === cur ? el.removeAttribute("aria-hidden") : el.setAttribute("aria-hidden", "true"); });
     document.querySelectorAll(".dot").forEach((el, k) => { el.classList.toggle("on", k === cur); el.setAttribute("aria-selected", k === cur); });
     $("heroCount").textContent = (cur + 1) + " of " + n;
+    if (bazaar) bazaar.focus(shopOf(S.slides[cur]));
     const on = document.querySelector(".slide.on");
     if (on) on.querySelectorAll(".bub.pop").forEach(b => { b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; });
   }
@@ -226,16 +264,29 @@ function vbStart() {
         : '<div class="wc-media wc-type"><span class="wc-k">Result</span><b class="wc-big">' + esc(w.result || w.service || w.title) + '</b></div>') +
       '<div class="wc-body">' + (w.client ? '<div class="eyebrow">' + esc(w.client) + '</div>' : '') + '<h3>' + esc(w.title) + '</h3>' + (w.service ? '<p class="wc-svc">' + esc(w.service) + '</p>' : '') + (w.summary ? '<p>' + esc(w.summary) + '</p>' : '') +
       (w.link ? '<a class="wc-link" href="' + esc(safeUrl(w.link)) + '" target="_blank" rel="noopener">See the work</a>' : '') + '</div></article>').join("");
-    const plainSvc = S.services.filter(v => !v.featured), lone = plainSvc.length % 3 === 1 ? plainSvc[plainSvc.length - 1] : null, halves = plainSvc.length % 3 === 2 ? plainSvc.slice(-2) : [];
-    $("svcGrid").innerHTML = S.services.map(v => {
+    // services sit in three lanes of the bazaar: reach people, reply fast, win and run
+    const LANES = [
+      { id: "reach", c: "#E8402A", name: "Reach people", hi: "लोगों तक पहुँचें", text: "Put your offer in front of the right customers: on WhatsApp, on a phone call, in Reels and on Google." },
+      { id: "reply", c: "#22A45D", name: "Reply fast", hi: "तुरंत जवाब दें", text: "Answer every message and missed call quickly, with a shared inbox and chat assistants that keep working at night." },
+      { id: "run", c: "#2E7BE6", name: "Win and run", hi: "ग्राहक बनाएँ, काम चलाएँ", text: "Turn enquiries into customers and keep the business running: a CRM, a website you can edit, and apps for daily work." },
+    ];
+    const laneOf = v => { const t = (v.name || "") + " " + (v.tag || ""); return /software|panel|chatbot|automation|inbox|auto-?repl/i.test(t) ? "reply" : /crm|website|web apps?|dashboard|workspace|\bapps?\b/i.test(t) ? "run" : "reach"; };
+    const stall = v => {
       const pts = lines(v.points).map(p => '<li>' + TICK + '<span>' + esc(p) + '</span></li>').join("");
-      const body = (v.featured ? '<div class="svc-ic">' + (ICONS[v.icon] || ICONS.star) + '</div>' : art(v.icon)) + '<h3>' + esc(v.name) + '</h3><div class="tag">' + esc(v.tag || "") + '</div><p>' + esc(v.summary) + '</p><ul>' + pts + '</ul>';
+      const ask = '<a class="svc-ask" href="/#contact" data-service="' + esc(v.name) + '">' + esc(v.cta || "Ask about this") + '</a>';
+      const body = '<h3>' + esc(v.name) + '</h3><div class="tag">' + esc(v.tag || "") + '</div><p>' + esc(v.summary) + '</p><ul>' + pts + '</ul>' + ask;
       return v.featured
-        ? '<article class="svc featured"><div class="svc-body">' + body + (v.cta ? '<div><a class="btn btn-accent btn-small" href="/#contact" data-service="' + esc(v.name) + '">' + esc(v.cta) + '</a></div>' : '') + '</div>' + visual(visKind(v.icon), v) + '</article>'
-        : '<article class="svc' + (v === lone ? " wide" : halves.includes(v) ? " half" : "") + '">' + body + '</article>';
+        ? '<article class="svc stall featured"><span class="awning" aria-hidden="true"></span><div class="svc-body">' + body + '</div><div class="svc-live">' + visual(/crm|pipeline|workspace/i.test(v.name) ? "crm" : /website|web site/i.test(v.name) ? "website" : visKind(v.icon), v) + '</div></article>'
+        : '<article class="svc stall"><span class="awning" aria-hidden="true"></span>' + art(v.icon) + '<div class="svc-body">' + body + '</div></article>';
+    };
+    $("svcGrid").innerHTML = LANES.map(L => {
+      const items = S.services.filter(v => laneOf(v) === L.id);
+      if (!items.length) return "";
+      return '<section class="lane" style="--lane:' + L.c + '" aria-label="' + esc(L.name) + '"><header class="lane-head"><div class="lane-sign"><b>' + esc(L.name) + '</b><span lang="hi">' + esc(L.hi) + '</span></div><p>' + esc(L.text) + '</p></header>' +
+        '<div class="lane-row" data-n="' + items.filter(v => !v.featured).length + '">' + items.map(stall).join("") + '</div></section>';
     }).join("");
 
-    $("steps").innerHTML = S.steps.map(p => '<div class="step"><div class="stage">' + TICK + esc(p.stage) + '</div><h3>' + esc(p.title) + '</h3><p>' + esc(p.text) + '</p></div>').join("");
+    $("steps").innerHTML = S.steps.map((p, i) => '<div class="step"><span class="mile" aria-hidden="true">' + (i + 1) + '</span><div class="stage">' + esc(p.stage) + '</div><h3>' + esc(p.title) + '</h3><p>' + esc(p.text) + '</p></div>').join("");
     setStepCols();
 
     $("quotes").innerHTML = S.testimonials.map(t => {
@@ -349,6 +400,7 @@ function vbStart() {
   function showHome(sectionId, push) {
     const wasArticle = offHome();
     showOnly("homeView"); document.title = homeTitle;
+    if (!bazaar) startBazaar();
     if (push) history.pushState({}, "", "/" + (sectionId ? "#" + sectionId : ""));
     if (wasArticle || push) startAuto();
     const el = sectionId && document.getElementById(sectionId);
@@ -995,7 +1047,7 @@ function vbStart() {
   else if (window.__LEGAL__ && showLegal(window.__LEGAL__, false)) { /* legal page */ }
   else if (window.__APP__ && showApp(window.__APP__, false)) { /* app page */ }
   else if (window.__OFFER__ && showOffer(window.__OFFER__, false)) { /* offer page */ }
-  else { startAuto(); if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) setTimeout(() => el.scrollIntoView(), 50); } }
+  else { startAuto(); startBazaar(); if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) setTimeout(() => el.scrollIntoView(), 50); } }
   // back from a Razorpay payment link
   const qs = new URLSearchParams(location.search);
   if (qs.get("razorpay_payment_link_status")) {
