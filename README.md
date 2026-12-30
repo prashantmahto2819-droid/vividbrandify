@@ -26,7 +26,7 @@ The home hero is a 3D market street drawn in the browser by `assets/bazaar.js` (
 `RoundedBoxGeometry` and `RoomEnvironment` add-ons, MIT licence alongside): soft shadows, image-based light, a day and a night look.
 Nine shops, one per service: WhatsApp, Voice Calls, AI Video, Ads & SEO, Our Apps, Campaign Panel, AI Chatbot, Websites, CRM.
 The hero slides you edit in the admin pick the shop the camera walks to (by the slide's visual, else words in its label / title / image name).
-Clicking a shop opens its slide. While the scene loads, or without WebGL, the hero shows `assets/brand/bazaar-day.jpg` / `bazaar-night.jpg`.
+Clicking a shop opens its slide. While the scene loads, or without WebGL, the hero shows `assets/brand/bazaar-day.webp` / `bazaar-night.webp`.
 
 Services are grouped into the customer's path: 1 Reach people, 2 Reply fast, 3 Win and run (by the service name). Each service card shows its
 shop from the street: `assets/brand/shops/<shop>.webp` (cards) and `<shop>-wide.webp` (the featured card). These pictures are rendered
@@ -64,4 +64,4 @@ For each one: create an approved template and a Webhook Workflow in BotCommerce,
 
 ## Editing content
 
-Content isn't stored in this repository. Slides, services, offers, blog posts and settings are edited in the admin panel and saved in Supabase, so they change instantly without a deploy. Only code changes go through this repository.
+Content isn't stored in this repository. Slides, services, offers, blog posts and settings are edited in the admin panel and saved in Supabase, so they change without a deploy. Visitors get pages from a short edge copy (see `cachedPage` in `_worker.js`), so an edit reaches everyone within a minute or so; reload the page in the browser to see it straight away. Only code changes go through this repository.
