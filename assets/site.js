@@ -199,10 +199,18 @@ function vbStart() {
   }
   let bazaar = null;
   let bazaarAsked = false;
+  // The still picture of the street shows first. The 3D scene is heavy, so it starts only after the page has loaded and the
+  // browser is free: text, buttons and scrolling work at once. Data-saver, 2G and very small phones keep the still picture.
   function startBazaar() {
-    const cv = $("bazaar"), stage = $("bzStage");
-    if (bazaarAsked || !cv || !window.WebGLRenderingContext) return;
+    if (bazaarAsked || !$("bazaar") || !window.WebGLRenderingContext) return;
     bazaarAsked = true;
+    const net = navigator.connection || {};
+    if (net.saveData || /2g/.test(net.effectiveType || "") || (navigator.deviceMemory || 8) <= 2) return;
+    const whenIdle = () => setTimeout(() => window.requestIdleCallback ? requestIdleCallback(loadBazaar, { timeout: 3000 }) : loadBazaar(), 600);
+    if (document.readyState === "complete") whenIdle(); else window.addEventListener("load", whenIdle, { once: true });
+  }
+  function loadBazaar() {
+    const cv = $("bazaar"), stage = $("bzStage");
     const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
     const isDark = () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && darkMq.matches);
     const wide = window.matchMedia("(min-width: 900px)");
@@ -212,9 +220,13 @@ function vbStart() {
       pad(); wide.addEventListener ? wide.addEventListener("change", pad) : wide.addListener(pad);
       darkMq.addEventListener && darkMq.addEventListener("change", () => bazaar.setDark(isDark()));
       bazaar.focus("overview", true);
-      stage.classList.add("ready");
-      // the opening move: the whole street first, then the camera walks to the first slide's shop
-      setTimeout(() => S.slides[cur] && bazaar.focus(shopOf(S.slides[cur])), reduce ? 0 : 900);
+      // the still picture stays until the first 3D frame is drawn
+      bazaar.ready.then(() => {
+        stage.classList.add("ready");
+        setTimeout(() => stage.classList.add("live"), 900); // the still picture goes once the scene has faded in over it
+        // the opening move: the whole street first, then the camera walks to the first slide's shop
+        setTimeout(() => S.slides[cur] && bazaar.focus(shopOf(S.slides[cur])), reduce ? 0 : 900);
+      });
       let onScreen = true;
       const sync = () => (onScreen && !document.hidden ? bazaar.resume() : bazaar.pause());
       new IntersectionObserver(es => { onScreen = es[0].isIntersecting; sync(); }, { threshold: 0.05 }).observe(stage);

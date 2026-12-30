@@ -668,7 +668,9 @@ export function createBazaar(canvas, opt = {}) {
   /* ---------- loop ---------- */
   const clock = new THREE.Clock();
   let running = false, raf = 0, t = 0;
-  function render() { renderer.render(scene, camera); }
+  // nothing is drawn until the graphics programs are compiled (in the background where the browser can), so the page never freezes for it
+  let warm = false;
+  function render() { if (warm) renderer.render(scene, camera); }
   function tick(dt) {
     t += dt;
     const k = 1 - Math.pow(0.003, dt);
@@ -706,15 +708,22 @@ export function createBazaar(canvas, opt = {}) {
     });
     render();
   }
-  function step() { tick(Math.min(clock.getDelta(), 0.05)); raf = requestAnimationFrame(step); }
+  let lastFrame = 0;
+  function step(now) {
+    raf = requestAnimationFrame(step);
+    if (mobile && now - lastFrame < 30) return; // about 30 frames a second on phones: smooth enough, and half the battery
+    lastFrame = now; tick(Math.min(clock.getDelta(), 0.05));
+  }
   function resume() { if (running || reduce) return; running = true; clock.getDelta(); raf = requestAnimationFrame(step); }
   function pause() { running = false; cancelAnimationFrame(raf); }
 
   const ro = new ResizeObserver(resize); ro.observe(canvas);
   resize();
+  const ready = renderer.compileAsync(scene, camera).catch(() => {}).then(() => { warm = true; placeCamera(); render(); });
   if (reduce) { animators.forEach(f => f(1.6, 0)); render(); fontsReady.then(() => setTimeout(render, 80)); }
 
   return {
+    ready,
     focus(kind, instant) { setTarget(kind, instant || reduce); if (reduce || !running) { placeCamera(); render(); } },
     look(x, y, z, h) { Object.assign(cam, { ttx: x, tty: y, ttz: z, th: h, tx: x, ty: y, tz: z, h }); placeCamera(); if (!running) render(); },   // used to render still pictures
     setLeftPad(p) { leftPad = p; setTarget(view, true); placeCamera(); if (!running) render(); },

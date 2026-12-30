@@ -123,11 +123,16 @@ function render(TEMPLATE, c, { post = null, offer = null, product = null, biz = 
     })}</script>`,
   ].filter(Boolean).join('\n');
 
+  // the hero picture is the largest thing on the home page: ask for it before the stylesheet is read
+  const isHome = !(post || offer || product || biz || legal || app);
+  const heroImg = isHome ? [['day', 'light'], ['night', 'dark']].flatMap(([n, s]) => [['-m', 'max-width:899px'], ['', 'min-width:900px']].map(([m, q]) =>
+    `<link rel="preload" as="image" fetchpriority="high" href="/assets/brand/bazaar-${n}${m}.webp" media="(${q}) and (prefers-color-scheme:${s})">`)).join('\n') : '';
+
   const vars = [];
   if (theme.accent) vars.push(`--accent:${theme.accent}!important`);
   if (theme.hero) vars.push(`--hero:${theme.hero}!important`);
   if (theme.tick) vars.push(`--tick:${theme.tick}!important`);
-  const themeCss = `<style>${vars.length ? ':root{' + vars.join(';') + '}' : ''}${code.css ? '\n' + code.css.replace(/<\/style/gi, '') : ''}</style>`;
+  const themeCss = heroImg + `<style>${vars.length ? ':root{' + vars.join(';') + '}' : ''}${code.css ? '\n' + code.css.replace(/<\/style/gi, '') : ''}</style>`;
   const dataScript = `<script>window.__SITE__=${jsonForScript(data)};window.__POST__=${jsonForScript(post ? post.slug : null)};window.__OFFER__=${jsonForScript(offer ? offer.slug : null)};window.__PRODUCT__=${jsonForScript(product ? product.slug : null)};window.__BIZ__=${biz};window.__LEGAL__=${jsonForScript(legal)};window.__APP__=${jsonForScript(app ? app.slug : null)};</script>`;
 
   const L = c.legal;
@@ -286,6 +291,51 @@ catch(_){b.disabled=false;b.textContent="Accept this quotation";alert("Couldn't 
 </body></html>`;
 }
 
+/* ---------- ready-made pages at the edge ----------
+   Building a page needs Supabase (0.5 to 1.5 s). Visitors now get a kept copy at once; when it is older than PAGE_FRESH the
+   next copy is built in the background. Pressing reload in the browser always builds a fresh page, so an edit in the admin
+   can be checked straight away. If Supabase is down, the last good copy is shown (up to a day old). */
+const PAGE_FRESH = 30, PAGE_STALE = 600, PAGE_KEEP = 86400; // seconds
+const building = new Set();
+async function cachedPage(request, url, ctx, build) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache || request.method !== "GET") return build();
+  const key = new Request(url.origin + url.pathname); // ?utm_…, ?fbclid… don't change the page
+  const make = async () => {
+    const res = await build();
+    if (res.status === 200) {
+      const copy = new Response(res.clone().body, res);
+      copy.headers.set("Cache-Control", "public, s-maxage=" + PAGE_KEEP);
+      copy.headers.set("x-vb-at", String(Date.now()));
+      ctx.waitUntil(cache.put(key, copy).catch(() => {}));
+    }
+    return res;
+  };
+  const out = (hit, state) => {
+    const r = new Response(hit.body, hit);
+    r.headers.set("Cache-Control", HTML_HEADERS["Cache-Control"]);
+    r.headers.delete("x-vb-at");
+    r.headers.set("x-vb-cache", state);
+    return r;
+  };
+  const hit = await cache.match(key).catch(() => null);
+  const age = hit ? (Date.now() - Number(hit.headers.get("x-vb-at") || 0)) / 1000 : Infinity;
+  const reload = /no-cache|max-age=0/.test(request.headers.get("Cache-Control") || "");
+  if (hit && !reload && age <= PAGE_STALE) {
+    if (age > PAGE_FRESH && !building.has(key.url)) {
+      building.add(key.url);
+      ctx.waitUntil(make().catch(err => console.error(err)).finally(() => building.delete(key.url)));
+    }
+    return out(hit, age > PAGE_FRESH ? "STALE" : "HIT");
+  }
+  try { return await make(); }
+  catch (err) {
+    if (!hit) throw err;
+    console.error(err);
+    return out(hit, "OLD");
+  }
+}
+
 const HTML_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "no-cache",
@@ -295,7 +345,7 @@ const HTML_HEADERS = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
     const isGet = request.method === "GET" || request.method === "HEAD";
@@ -332,8 +382,9 @@ export default {
     }
     if (isPage) {
       try {
-        const [c, tpl] = await Promise.all([loadContent().then(x => withApps(x, env, url.origin)), loadTemplate(env, url.origin)]);
-        if ((p === "/" || bizM) && c.bizcrt.published && c.bizcrt.livePricing !== false) c.bizLive = await loadBizLive();
+        return await cachedPage(request, url, ctx, async () => {
+        const [c, tpl, live] = await Promise.all([loadContent().then(x => withApps(x, env, url.origin)), loadTemplate(env, url.origin), p === "/" || bizM ? loadBizLive() : null]);
+        if (live && c.bizcrt.published && c.bizcrt.livePricing !== false) c.bizLive = live;
         if (bizM) {
           if (c.bizcrt.published) return new Response(render(tpl, c, { biz: true, origin: url.origin }), { headers: HTML_HEADERS });
           return new Response(render(tpl, c, { origin: url.origin }), { status: 404, headers: HTML_HEADERS });
@@ -364,11 +415,19 @@ export default {
           return new Response(render(tpl, c, { origin: url.origin }), { status: 404, headers: HTML_HEADERS });
         }
         return new Response(render(tpl, c, { origin: url.origin }), { headers: HTML_HEADERS });
+        });
       } catch (err) {
         console.error(err);
         return env.ASSETS.fetch(blog || offerM || prodM || bizM || legalM || appM ? new Request(url.origin + "/", request) : request);
       }
     }
-    return env.ASSETS.fetch(request);
+    const file = await env.ASSETS.fetch(request);
+    // these file names change whenever the content does, so browsers may keep them for a year
+    if (file.status === 200 && /^\/assets\/(fonts\/|vendor\/three-\d)/.test(p)) {
+      const r = new Response(file.body, file);
+      r.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      return r;
+    }
+    return file;
   },
 };
